@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f2125">
+<title>Échecs</title>
+<style>
+  :root { --sq: min(11.4vw, 62px); --light: #eed9b6; --dark: #b07d56; --bg: #1f2125; --panel: #2a2d33; --text: #e8e8e8; --w: calc(var(--sq) * 8); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+         display: flex; flex-direction: column; align-items: center; padding: 12px 8px 30px; gap: 8px; }
+  h1 { margin: 0; font-size: 1.25rem; letter-spacing: .5px; }
+  #status { min-height: 1.4em; font-weight: 600; text-align: center; }
+  .pbar { width: var(--w); display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: .88rem; }
+  .pbar .name { opacity: .85; white-space: nowrap; }
+  .pbar .caps { flex: 1; font-size: 1.05rem; letter-spacing: -2px; white-space: nowrap; overflow: hidden;
+                font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", serif; }
+  .caps.w { color: #fff; text-shadow: 0 0 1px #000, 0 0 2px #000; }
+  .caps.b { color: #151515; text-shadow: 0 0 1px #fff, 0 0 2px #fff; }
+  .pbar .adv { font-weight: 700; color: #8fd19e; }
+  #board { display: grid; grid-template-columns: repeat(8, var(--sq)); grid-template-rows: repeat(8, var(--sq));
+           border-radius: 6px; overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.5); touch-action: none; }
+  .sq { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer;
+        font-size: calc(var(--sq) * .78); line-height: 1; user-select: none; -webkit-user-select: none; }
+  .sq.light { background: var(--light); color: var(--dark); }
+  .sq.dark { background: var(--dark); color: var(--light); }
+  .sq.last::before { content: ''; position: absolute; inset: 0; background: rgba(255, 221, 60, .45); }
+  .sq.sel::before { content: ''; position: absolute; inset: 0; background: rgba(80, 200, 120, .55); }
+  .sq.hint { box-shadow: inset 0 0 0 4px rgba(60, 140, 255, .95); }
+  .sq.check { background-image: radial-gradient(circle, rgba(255,0,0,.8) 0, rgba(255,0,0,0) 72%); }
+  .sq.target::after { content: ''; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: rgba(0,0,0,.27); pointer-events: none; }
+  .sq.target.cap::after { width: 92%; height: 92%; background: transparent; border: 5px solid rgba(0,0,0,.27); }
+  .coord { position: absolute; font-size: calc(var(--sq) * .2); font-weight: 700; line-height: 1; pointer-events: none; }
+  .coord.rank { top: 3px; left: 3px; } .coord.file { bottom: 3px; right: 3px; }
+  .piece { position: relative; z-index: 1; font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", "Apple Symbols", serif; }
+  .piece.w { color: #fff; text-shadow: 0 0 1px #000, 0 0 2px #000, 0 1px 3px rgba(0,0,0,.7); }
+  .piece.b { color: #1b1b1b; text-shadow: 0 0 1px rgba(255,255,255,.55), 0 1px 2px rgba(255,255,255,.25); }
+  .piece.dragging { opacity: .25; }
+  .ghost { position: fixed; z-index: 50; pointer-events: none; line-height: 1; transform: translate(-50%, -52%) scale(1.15); }
+  #nav { width: var(--w); display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+  #actions { width: var(--w); display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 5px; }
+  select, button { font: inherit; padding: 8px 6px; border-radius: 8px; border: 1px solid #444; background: var(--panel); color: var(--text); }
+  button { cursor: pointer; } button:active { filter: brightness(1.3); } button:disabled { opacity: .4; }
+  button.primary { background: #3b7d4f; border-color: #3b7d4f; font-weight: 600; }
+  #nav button { padding: 8px 0; font-size: 1.05rem; }
+  details { width: var(--w); background: var(--panel); border-radius: 8px; padding: 8px 10px; }
+  summary { cursor: pointer; font-weight: 600; }
+  #settings { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  #settings select { width: 100%; background: #202328; }
+  #moves { width: var(--w); background: var(--panel); border-radius: 8px; padding: 8px 10px; max-height: 110px; overflow-y: auto;
+           font-size: .9rem; display: grid; grid-template-columns: 2.2em 1fr 1fr; gap: 2px 8px; }
+  #moves .n { opacity: .5; }
+  #moves .m { cursor: pointer; border-radius: 4px; padding: 0 3px; }
+  #moves .m.on { background: #3b7d4f; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
+  .overlay.show { display: flex; }
+  .box { background: var(--panel); border-radius: 12px; padding: 14px; display: flex; gap: 8px; max-width: 480px; width: 100%; justify-content: center; }
+  #promoBox button { font-size: 2.6rem; padding: 4px 12px; background: var(--light); color: #222; }
+  #dlgBox { flex-direction: column; }
+  #dlgBox textarea { width: 100%; height: 180px; background: #16181b; color: var(--text); border: 1px solid #444; border-radius: 8px; padding: 8px; font-family: ui-monospace, monospace; font-size: .85rem; }
+  footer { opacity: .45; font-size: .78rem; text-align: center; }
+</style>
+</head>
+<body>
+<h1>♞ Échecs</h1>
+<div id="status"></div>
+<div class="pbar" id="topbar"><span class="name"></span><span class="caps"></span><span class="adv"></span></div>
+<div id="board"></div>
+<div class="pbar" id="botbar"><span class="name"></span><span class="caps"></span><span class="adv"></span></div>
+
+<div id="nav">
+  <button id="first" title="Début" aria-label="Début">«</button>
+  <button id="prev" title="Coup précédent" aria-label="Coup précédent">‹</button>
+  <button id="next" title="Coup suivant" aria-label="Coup suivant">›</button>
+  <button id="lastb" title="Position actuelle" aria-label="Position actuelle">»</button>
+  <button id="undo" title="Annuler le dernier coup" aria-label="Annuler">↶</button>
+  <button id="flip" title="Retourner l'échiquier" aria-label="Retourner">⇅</button>
+  <button id="hint" title="Conseil" aria-label="Conseil">💡</button>
+  <button id="sound" title="Son" aria-label="Son">🔊</button>
+</div>
+<div id="actions">
+  <button id="new" class="primary">Nouvelle partie</button>
+  <button id="resign">Abandonner</button>
+  <button id="pgn">PGN</button>
+</div>
+<div id="moves"></div>
+<details>
+  <summary>Réglages</summary>
+  <div id="settings">
+    <select id="mode"><option value="ai">Contre l'ordinateur</option><option value="2p">2 joueurs</option></select>
+    <select id="color"><option value="w">Je joue les Blancs</option><option value="b">Je joue les Noirs</option></select>
+    <select id="level">
+      <option value="1">Niveau : facile</option><option value="2">Niveau : moyen</option>
+      <option value="3">Niveau : difficile</option><option value="4">Niveau : expert</option>
+    </select>
+    <select id="theme">
+      <option value="classic">Échiquier : classique</option><option value="green">Échiquier : vert</option>
+      <option value="blue">Échiquier : bleu</option><option value="night">Échiquier : nuit</option>
+    </select>
+  </div>
+</details>
+<footer>Touchez ou glissez les pièces. Les flèches ← → du clavier parcourent la partie.</footer>
+
+<div id="promo" class="overlay"><div class="box" id="promoBox"></div></div>
+<div id="dlg" class="overlay"><div class="box" id="dlgBox">
+  <textarea id="dlgText" readonly></textarea>
+  <div style="display:flex;gap:8px;justify-content:center"><button id="dlgCopy" class="primary">Copier</button><button id="dlgClose">Fermer</button></div>
+</div></div>
+
+<script src="engine.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const boardEl = $('board');
+  const GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+  const glyph = p => GLYPH[p[1]] + '︎';
+  const NAMES = { w: 'Blancs', b: 'Noirs' };
+  const THEMES = {
+    classic: ['#eed9b6', '#b07d56'], green: ['#eeeed2', '#769656'],
+    blue: ['#dee3e6', '#8ca2ad'], night: ['#8b95a5', '#4a5463'],
+  };
+  const START = { P: 8, N: 2, B: 2, R: 2, Q: 1 };
+  const PTS = { P: 1, N: 3, B: 3, R: 5, Q: 9 };
+  const SAVE_KEY = 'echecs-save-v2', PREF_KEY = 'echecs-prefs-v2';
+
+  const G = { states: [], moves: [], sans: [], keys: [], view: 0, selected: -1, targets: [], hint: null,
+              mode: 'ai', human: 'w', level: 2, flipped: false, thinking: false, thinkMsg: '',
+              over: false, result: '', code: '', gen: 0 };
+  const cur = () => G.states[G.states.length - 1];
+  const viewState = () => G.states[G.view];
+  const live = () => G.view === G.states.length - 1;
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  };
+  const prefs = Object.assign({ theme: 'classic', sound: true }, store.get(PREF_KEY) || {});
+  const savePrefs = () => store.set(PREF_KEY, prefs);
+
+  // ---------- Sons ----------
+  let actx = null;
+  function unlockAudio() {
+    if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+    if (actx && actx.state === 'suspended') actx.resume();
+  }
+  function tone(freq, dur, type, vol, delay) {
+    if (!actx || !prefs.sound) return;
+    const t = actx.currentTime + (delay || 0);
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || .15, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur);
+  }
+  const sounds = {
+    move() { tone(320, .07, 'triangle', .22); },
+    capture() { tone(190, .12, 'square', .1); tone(120, .15, 'triangle', .25, .02); },
+    check() { tone(660, .12, 'sine', .16); tone(880, .16, 'sine', .16, .1); },
+    end() { tone(523, .25, 'sine', .15); tone(659, .25, 'sine', .15, .15); tone(784, .45, 'sine', .15, .3); },
+  };
+
+  // ---------- IA (worker + repli sur le thread principal) ----------
+  let worker = null, workerOK = true, reqId = 0;
+  const pending = new Map();
+  function initWorker() {
+    if (worker || !workerOK) return;
+    try {
+      worker = new Worker('worker.js');
+      worker.onmessage = e => {
+        const p = pending.get(e.data.id);
+        if (p) { pending.delete(e.data.id); p.resolve(e.data.move); }
+      };
+      worker.onerror = ev => {
+        if (ev && ev.preventDefault) ev.preventDefault();
+        workerOK = false; worker = null;
+        const all = Array.from(pending.values()); pending.clear();
+        all.forEach(p => p.fallback());
+      };
+    } catch (e) { workerOK = false; worker = null; }
+  }
+  function killWorker() {
+    if (worker) { worker.terminate(); worker = null; }
+    pending.clear();
+  }
+  function aiMove(state, level) {
+    return new Promise(resolve => {
+      initWorker();
+      const sync = () => setTimeout(() => resolve(Chess.bestMove(state, level)), 40);
+      if (!worker) return sync();
+      const id = ++reqId;
+      pending.set(id, { resolve, fallback: sync });
+      worker.postMessage({ id, state, level });
+    });
+  }
+
+  // ---------- Partie ----------
+  function resetGame() {
+    const s = Chess.initial();
+    G.states = [s]; G.moves = []; G.sans = []; G.keys = [Chess.key(s)]; G.view = 0;
+    G.selected = -1; G.targets = []; G.hint = null; G.over = false; G.result = ''; G.code = '';
+    G.thinking = false; G.gen++; killWorker();
+  }
+  function readSettings() { G.mode = $('mode').value; G.human = $('color').value; G.level = +$('level').value; }
+  function writeSettings() { $('mode').value = G.mode; $('color').value = G.human; $('level').value = G.level; }
+  function lockSettings() { $('color').disabled = G.mode !== 'ai'; $('level').disabled = G.mode !== 'ai'; $('hint').disabled = false; }
+
+  function newGame() {
+    readSettings(); resetGame();
+    G.flipped = G.mode === 'ai' && G.human === 'b';
+    lockSettings(); persist(); render(); maybeAI();
+  }
+  function inProgress() { return G.moves.length > 0 && !G.over; }
+  function confirmRestart() { return !inProgress() || confirm('Une partie est en cours. Recommencer ?'); }
+
+  function pushMove(m) {
+    const s = cur();
+    const san = Chess.san(s, m, Chess.legal(s));
+    const ns = Chess.make(s, m);
+    G.states.push(ns); G.moves.push(m); G.sans.push(san); G.keys.push(Chess.key(ns));
+    G.view = G.states.length - 1;
+    G.selected = -1; G.targets = []; G.hint = null;
+    return { s, ns };
+  }
+
+  function play(m, animate) {
+    const { s, ns } = pushMove(m);
+    const capture = s.board[m.to] || m.flag === 'ep';
+    checkEnd();
+    persist(); render();
+    if (animate) animateMove(m);
+    if (G.over) sounds.end();
+    else if (Chess.inCheck(ns)) sounds.check();
+    else if (capture) sounds.capture();
+    else sounds.move();
+    maybeAI();
+  }
+
+  function checkEnd() {
+    const s = cur(), st = Chess.status(s), k = G.keys[G.keys.length - 1];
+    const reps = G.keys.filter(x => x === k).length;
+    G.result = ''; G.code = '';
+    if (st === 'checkmate') { G.result = 'Échec et mat ! Les ' + NAMES[Chess.opp(s.turn)] + ' gagnent.'; G.code = s.turn === 'w' ? '0-1' : '1-0'; }
+    else if (st === 'stalemate') { G.result = 'Pat — partie nulle.'; G.code = '1/2-1/2'; }
+    else if (st === 'fifty') { G.result = 'Nulle (règle des 50 coups).'; G.code = '1/2-1/2'; }
+    else if (st === 'insufficient') { G.result = 'Nulle (matériel insuffisant).'; G.code = '1/2-1/2'; }
+    else if (reps >= 3) { G.result = 'Nulle (triple répétition).'; G.code = '1/2-1/2'; }
+    G.over = !!G.result;
+  }
+
+  function maybeAI() {
+    if (G.over || G.mode !== 'ai' || cur().turn === G.human) return;
+    const gen = G.gen;
+    G.thinking = true; G.thinkMsg = "L'ordinateur réfléchit…"; render();
+    aiMove(cur(), G.level).then(m => {
+      if (gen !== G.gen) return;
+      G.thinking = false;
+      if (m) play(m, true); else render();
+    });
+  }
+
+  function undo() {
+    if (G.thinking || G.states.length < 2) return;
+    G.gen++; killWorker();
+    do { G.states.pop(); G.moves.pop(); G.sans.pop(); G.keys.pop(); }
+    while (G.mode === 'ai' && G.states.length > 1 && cur().turn !== G.human);
+    G.view = G.states.length - 1;
+    G.over = false; G.result = ''; G.code = ''; G.selected = -1; G.targets = []; G.hint = null;
+    persist(); render(); maybeAI();
+  }
+
+  function resign() {
+    if (G.over || G.moves.length === 0 || G.thinking) return;
+    if (!confirm('Abandonner la partie ?')) return;
+    const loser = G.mode === 'ai' ? G.human : cur().turn;
+    G.result = 'Les ' + NAMES[loser] + ' abandonnent — les ' + NAMES[Chess.opp(loser)] + ' gagnent.';
+    G.code = loser === 'w' ? '0-1' : '1-0'; G.over = true;
+    persist(); render(); sounds.end();
+  }
+
+  function gotoView(i) {
+    G.view = Math.max(0, Math.min(G.states.length - 1, i));
+    G.selected = -1; G.targets = []; G.hint = null; render();
+  }
+
+  // ---------- Sauvegarde ----------
+  function persist() {
+    store.set(SAVE_KEY, { mode: G.mode, human: G.human, level: G.level, flipped: G.flipped,
+      moves: G.moves.map(m => ({ from: m.from, to: m.to, promo: m.promo })), result: G.over ? G.result : '', code: G.code });
+  }
+  function restore() {
+    const d = store.get(SAVE_KEY);
+    if (!d || !Array.isArray(d.moves)) return false;
+    try {
+      G.mode = d.mode; G.human = d.human; G.level = d.level; writeSettings();
+      resetGame();
+      for (const mm of d.moves) {
+        const m = Chess.legal(cur()).find(x => x.from === mm.from && x.to === mm.to && x.promo === mm.promo);
+        if (!m) throw new Error('coup invalide');
+        pushMove(m);
+      }
+      G.flipped = !!d.flipped;
+      checkEnd();
+      if (!G.over && d.result) { G.result = d.result; G.code = d.code; G.over = true; }
+      lockSettings();
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // ---------- PGN ----------
+  function pgnText() {
+    const d = new Date(), pad = n => String(n).padStart(2, '0');
+    const white = G.mode === 'ai' ? (G.human === 'w' ? 'Joueur' : 'Ordinateur') : 'Blancs';
+    const black = G.mode === 'ai' ? (G.human === 'b' ? 'Joueur' : 'Ordinateur') : 'Noirs';
+    const res = G.over ? G.code : '*';
+    let body = '';
+    G.sans.forEach((s, i) => { body += (i % 2 === 0 ? (i / 2 + 1) + '. ' : '') + s + ' '; });
+    return `[Event "Partie d'échecs"]\n[Site "?"]\n[Date "${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}"]\n` +
+      `[White "${white}"]\n[Black "${black}"]\n[Result "${res}"]\n\n${body}${res}\n`;
+  }
+  function showDialog(text) { $('dlgText').value = text; $('dlg').classList.add('show'); }
+  $('pgn').onclick = () => showDialog(pgnText());
+  $('dlgClose').onclick = () => $('dlg').classList.remove('show');
+  $('dlgCopy').onclick = () => {
+    const ta = $('dlgText'); ta.select();
+    const done = () => { $('dlgCopy').textContent = 'Copié ✓'; setTimeout(() => $('dlgCopy').textContent = 'Copier', 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, () => { document.execCommand('copy'); done(); });
+    else { document.execCommand('copy'); done(); }
+  };
+
+  // ---------- Affichage ----------
+  function material(board) {
+    const cnt = { w: { P: 0, N: 0, B: 0, R: 0, Q: 0 }, b: { P: 0, N: 0, B: 0, R: 0, Q: 0 } }, pts = { w: 0, b: 0 };
+    for (const p of board) if (p && p[1] !== 'K') { cnt[p[0]][p[1]]++; pts[p[0]] += PTS[p[1]]; }
+    return { cnt, pts };
+  }
+  function nameOf(c) {
+    if (G.mode === '2p') return NAMES[c];
+    return (c === G.human ? 'Vous' : 'Ordinateur') + ' (' + NAMES[c] + ')';
+  }
+  function fillBar(el, color, s) {
+    const m = material(s.board), o = Chess.opp(color);
+    let caps = '';
+    for (const t of 'QRBNP') caps += (GLYPH[t] + '︎').repeat(Math.max(0, START[t] - m.cnt[o][t]));
+    el.querySelector('.name').textContent = nameOf(color) + (s.turn === color && !G.over ? ' •' : '');
+    const c = el.querySelector('.caps'); c.className = 'caps ' + o; c.textContent = caps;
+    const adv = m.pts[color] - m.pts[o];
+    el.querySelector('.adv').textContent = adv > 0 ? '+' + adv : '';
+  }
+
+  function render() {
+    const s = viewState(), last = G.view > 0 ? G.moves[G.view - 1] : null;
+    boardEl.innerHTML = '';
+    const checkSq = Chess.inCheck(s) ? Chess.kingSq(s.board, s.turn) : -1;
+    for (let i = 0; i < 64; i++) {
+      const sq = G.flipped ? 63 - i : i, r = sq >> 3, c = sq & 7;
+      const d = document.createElement('div');
+      d.className = 'sq ' + ((r + c) % 2 ? 'dark' : 'light');
+      d.dataset.sq = sq;
+      if (last && (sq === last.from || sq === last.to)) d.classList.add('last');
+      if (sq === G.selected) d.classList.add('sel');
+      if (sq === checkSq) d.classList.add('check');
+      if (G.hint && (sq === G.hint.from || sq === G.hint.to)) d.classList.add('hint');
+      const t = G.targets.find(m => m.to === sq);
+      if (t) { d.classList.add('target'); if (s.board[sq] || t.flag === 'ep') d.classList.add('cap'); }
+      if (i % 8 === 0) { const e = document.createElement('span'); e.className = 'coord rank'; e.textContent = 8 - r; d.appendChild(e); }
+      if (i >= 56) { const e = document.createElement('span'); e.className = 'coord file'; e.textContent = 'abcdefgh'[c]; d.appendChild(e); }
+      const p = s.board[sq];
+      if (p) { const e = document.createElement('span'); e.className = 'piece ' + p[0]; e.textContent = glyph(p); d.appendChild(e); }
+      boardEl.appendChild(d);
+    }
+    fillBar($('topbar'), G.flipped ? 'w' : 'b', s);
+    fillBar($('botbar'), G.flipped ? 'b' : 'w', s);
+
+    let txt;
+    if (!live()) txt = 'Revue de la partie — coup ' + G.view + '/' + (G.states.length - 1);
+    else if (G.over) txt = G.result;
+    else if (G.thinking) txt = G.thinkMsg;
+    else txt = 'Au tour des ' + NAMES[s.turn] + (Chess.inCheck(s) ? ' — Échec !' : '');
+    $('status').textContent = txt;
+
+    const ml = $('moves'); ml.innerHTML = '';
+    const mk = (ply) => {
+      const x = document.createElement('span');
+      x.className = 'm' + (G.view === ply + 1 ? ' on' : ''); x.dataset.ply = ply;
+      x.textContent = G.sans[ply] || ''; return x;
+    };
+    for (let i = 0; i < G.sans.length; i += 2) {
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = (i / 2 + 1) + '.';
+      ml.append(n, mk(i), G.sans[i + 1] ? mk(i + 1) : document.createElement('span'));
+    }
+    const on = ml.querySelector('.on');
+    if (on && on.scrollIntoView) { const top = on.offsetTop - ml.offsetTop; ml.scrollTop = Math.max(0, top - 40); }
+    if (!on) ml.scrollTop = ml.scrollHeight;
+
+    $('first').disabled = $('prev').disabled = G.view === 0;
+    $('next').disabled = $('lastb').disabled = live();
+    $('undo').disabled = G.states.length < 2 || G.thinking;
+    $('hint').disabled = !canInteract();
+    $('sound').textContent = prefs.sound ? '🔊' : '🔇';
+  }
+
+  function animateMove(m) {
+    const a = G.flipped ? 63 - m.from : m.from, b = G.flipped ? 63 - m.to : m.to;
+    const size = boardEl.firstChild.getBoundingClientRect().width;
+    const el = boardEl.children[b] && boardEl.children[b].querySelector('.piece');
+    if (!el) return;
+    el.style.transition = 'none';
+    el.style.transform = `translate(${((a & 7) - (b & 7)) * size}px, ${((a >> 3) - (b >> 3)) * size}px)`;
+    el.style.zIndex = 5;
+    el.getBoundingClientRect();
+    el.style.transition = 'transform .16s ease-out';
+    el.style.transform = '';
+  }
+
+  // ---------- Interaction : toucher + glisser-déposer ----------
+  function canInteract() {
+    return !G.over && !G.thinking && live() && !(G.mode === 'ai' && cur().turn !== G.human);
+  }
+  function selectSq(sq) {
+    G.selected = sq; G.hint = null;
+    G.targets = Chess.legal(cur()).filter(m => m.from === sq);
+    render();
+  }
+  function attempt(mv, animate) {
+    if (mv[0].promo) return askPromo(mv);
+    play(mv[0], animate);
+  }
+  function askPromo(mvs) {
+    const box = $('promoBox'); box.innerHTML = '';
+    for (const pr of 'QRBN') {
+      const b = document.createElement('button');
+      b.textContent = glyph(cur().turn + pr);
+      b.onclick = () => { $('promo').classList.remove('show'); play(mvs.find(m => m.promo === pr), false); };
+      box.appendChild(b);
+    }
+    $('promo').classList.add('show');
+  }
+  $('promo').addEventListener('click', e => { if (e.target === $('promo')) $('promo').classList.remove('show'); });
+
+  let drag = null;
+  function endDrag() { if (drag && drag.ghost) drag.ghost.remove(); drag = null; }
+  boardEl.addEventListener('pointerdown', e => {
+    unlockAudio();
+    const el = e.target.closest('.sq');
+    if (!el || !canInteract()) return;
+    const sq = +el.dataset.sq, s = cur();
+    const mv = G.targets.filter(m => m.to === sq);
+    if (G.selected >= 0 && mv.length) { attempt(mv, true); return; }
+    const p = s.board[sq];
+    if (p && p[0] === s.turn) {
+      const wasSel = G.selected === sq;
+      selectSq(sq);
+      drag = { sq, wasSel, sx: e.clientX, sy: e.clientY, started: false, ghost: null };
+      try { boardEl.setPointerCapture(e.pointerId); } catch (err) {}
+    } else if (G.selected >= 0) { G.selected = -1; G.targets = []; render(); }
+  });
+  boardEl.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (!drag.started) {
+      if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return;
+      const src = boardEl.querySelector(`[data-sq="${drag.sq}"] .piece`);
+      if (!src) { drag = null; return; }
+      const g = src.cloneNode(true);
+      g.className = src.className + ' ghost';
+      g.style.fontSize = getComputedStyle(src).fontSize;
+      document.body.appendChild(g);
+      src.classList.add('dragging');
+      drag.ghost = g; drag.started = true;
+    }
+    drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
+  });
+  function release(e, cancelled) {
+    if (!drag) return;
+    const d = drag; endDrag();
+    if (d.started) {
+      if (!cancelled) {
+        const t = document.elementFromPoint(e.clientX, e.clientY), el = t && t.closest && t.closest('.sq');
+        if (el) {
+          const mv = G.targets.filter(m => m.to === +el.dataset.sq);
+          if (mv.length) return attempt(mv, false);
+        }
+      }
+      render();
+    } else if (d.wasSel) { G.selected = -1; G.targets = []; render(); }
+  }
+  boardEl.addEventListener('pointerup', e => release(e, false));
+  boardEl.addEventListener('pointercancel', e => release(e, true));
+
+  // ---------- Boutons & réglages ----------
+  $('new').onclick = () => { if (confirmRestart()) newGame(); };
+  $('undo').onclick = undo;
+  $('resign').onclick = resign;
+  $('flip').onclick = () => { G.flipped = !G.flipped; persist(); render(); };
+  $('first').onclick = () => gotoView(0);
+  $('prev').onclick = () => gotoView(G.view - 1);
+  $('next').onclick = () => gotoView(G.view + 1);
+  $('lastb').onclick = () => gotoView(G.states.length - 1);
+  $('sound').onclick = () => { unlockAudio(); prefs.sound = !prefs.sound; savePrefs(); render(); if (prefs.sound) sounds.move(); };
+  $('moves').addEventListener('click', e => {
+    const x = e.target.closest('.m');
+    if (x && x.dataset.ply !== undefined) gotoView(+x.dataset.ply + 1);
+  });
+  $('hint').onclick = () => {
+    if (!canInteract()) return;
+    const gen = G.gen;
+    G.thinking = true; G.thinkMsg = 'Recherche d\'un conseil…'; render();
+    aiMove(cur(), 3).then(m => {
+      if (gen !== G.gen) return;
+      G.thinking = false; G.hint = m; G.selected = -1; G.targets = []; render();
+    });
+  };
+  function settingChange() {
+    if (!confirmRestart()) { writeSettings(); return; }
+    newGame();
+  }
+  $('mode').onchange = settingChange;
+  $('color').onchange = settingChange;
+  $('level').onchange = () => { G.level = +$('level').value; persist(); };
+  function applyTheme(name) {
+    const t = THEMES[name] || THEMES.classic;
+    document.documentElement.style.setProperty('--light', t[0]);
+    document.documentElement.style.setProperty('--dark', t[1]);
+  }
+  $('theme').onchange = () => { prefs.theme = $('theme').value; savePrefs(); applyTheme(prefs.theme); };
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.key === 'ArrowLeft') gotoView(G.view - 1);
+    else if (e.key === 'ArrowRight') gotoView(G.view + 1);
+    else if (e.key === 'Home') gotoView(0);
+    else if (e.key === 'End') gotoView(G.states.length - 1);
+  });
+
+  // ---------- Démarrage ----------
+  $('theme').value = prefs.theme; applyTheme(prefs.theme);
+  if (restore()) { render(); maybeAI(); }
+  else { writeSettings(); newGame(); }
+})();
+</script>
+</body>
+</html>
